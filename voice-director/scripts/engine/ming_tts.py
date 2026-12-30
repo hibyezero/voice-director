@@ -123,6 +123,10 @@ def _digits_to_cn_literal(s: str) -> str:
     return "".join(_CN_DIGITS[int(c)] for c in s)
 
 
+def _digits_to_cn_yao(s: str) -> str:
+    return _digits_to_cn_literal(s).replace("一", "幺")
+
+
 def _int_to_cn(n: int) -> str:
     """将非负整数转换为自然中文口语读法（支持到亿级）。"""
     if n < 0:
@@ -253,14 +257,22 @@ def normalize_zh_text(text: str) -> str:
     s = re.sub(r"(?<![\d:])([01]?\d|2[0-3])[:：]([0-5]\d)(?:[:：]([0-5]\d))?(?![\d:])", clock, s)
     def literal(m):
         return _digits_to_cn_literal(m[0])
-    s = re.sub(r"(?<!\d)(?:126|163|189)(?=\s*(?:邮箱|邮件))",literal,s)
-    s = re.sub(r"(验证码|校验码|取件码|尾号|编号|邮编|端口号?)([:： ]*(?:是|为)?\s*)(\d+)",
-               lambda m:m[1]+m[2]+_digits_to_cn_literal(m[3]),s)
-    s = re.sub(r"(?<!\d)\d{4,6}(?=\s*(?:是|为)?(?:登录)?验证码)",literal,s)
+    # Only infer a bare code for a whole utterance. Keep years and GPU models literal.
+    bare = s.strip()
+    if re.fullmatch(r"\d{4,6}", bare):
+        if re.fullmatch(r"(?:19|20)\d{2}|[1-5]0[5-9]0|16[56]0", bare):
+            return _digits_to_cn_literal(bare)
+        return _digits_to_cn_yao(bare)
+    s = re.sub(r"(?<![\d.])(?:126|163|189)(?=\s*(?:邮箱|邮件))",
+               lambda m: _digits_to_cn_yao(m[0]),s)
+    s = re.sub(r"((?:验证码|校验码|取件码|尾号|编号|邮编|端口号?)[:： ]*(?:是|为)?[:： ]*)(\d+)(?!\d|\.\d)",
+               lambda m:m[1]+_digits_to_cn_yao(m[2]),s)
+    s = re.sub(r"(?<![\d.])\d{4,6}(?=\s*(?:是|为)?\s*(?:登录)?验证码)",
+               lambda m: _digits_to_cn_yao(m[0]),s)
     s = re.sub(r"(?<!\d)\+86(?=1[3-9]\d{9}(?!\d))","加八六 ",s)
     s = re.sub(r"(?<!\d)\+(86|852|886|1)(?!\d)",lambda m:"加"+_digits_to_cn_literal(m[1]),s)
-    s = re.sub(r"(?<!\d)(1[3-9]\d)[ -]?(\d{4})[ -]?(\d{4})(?!\d)",
-               lambda m:_digits_to_cn_literal(''.join(m.groups())),s)
+    s = re.sub(r"(?<![\d.$€¥￥])(1[3-9]\d)[ -]?(\d{4})[ -]?(\d{4})(?!\d|\.\d|\s*(?:元|美元|港币|欧元|个|次|人|条|字|枚|台|万|亿|%))",
+               lambda m:_digits_to_cn_yao(''.join(m.groups())),s)
     # Pronounce Ti as 钛 only in GeForce names; leave source captions untouched.
     s = re.sub(r"\b([RG]\s*T\s*X)[ -]*(\d{3,4})(?!\d)(?:[ -]*(Ti)(?!\w))?",
                lambda m:" ".join(m[1].replace(" ","").upper())+" "+_digits_to_cn_literal(m[2])+("钛" if m[3] else ""),

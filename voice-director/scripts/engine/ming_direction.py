@@ -23,6 +23,7 @@ import video_pronunciation as pron
 import voice_polyphones
 import voice_readings
 import voice_phonetic
+import voice_pace
 
 
 def digest(path):
@@ -97,8 +98,10 @@ def timing_text(spoken, row, original=None):
         return None
     # A raw 2026年 may stand for 二零二六年. A different year or a lost
     # decimal/negative sign must never be accepted just because punctuation drops out.
-    spoken_key = norm(pron.vocab.normalized(key_spelling(say)))
-    heard_key = norm(pron.vocab.normalized(key_spelling(heard)))
+    def alignment_key(text):
+        return norm(pron.vocab.comparison_text(pron.vocab.normalized(key_spelling(text))))
+    spoken_key = alignment_key(say)
+    heard_key = alignment_key(heard)
     if heard_key.translate(pron.SCRIPT_VARIANTS)==spoken_key.translate(pron.SCRIPT_VARIANTS):
         heard_key = spoken_key
     if not spoken_key:
@@ -106,7 +109,7 @@ def timing_text(spoken, row, original=None):
     if spoken_key != heard_key:
         # Compare on the same character positions only. Never rewrite raw ASR or
         # permit unrelated homophones elsewhere in this sentence.
-        source = norm(pron.vocab.normalized(key_spelling(original or "")))
+        source = alignment_key(original or "")
         if len(source)!=len(spoken_key) or len(heard_key)!=len(source):
             return None
         if any(h != s and (h != o or ((o,s) not in voice_polyphones.ALIASES and (o,s) not in voice_readings.ALIASES))
@@ -170,11 +173,21 @@ class Session:
         self.owned = None
         self.counts = dict(synth=0,processed=0,asr=0)
 
-    def generate(self, words, opts):
+    def generate(self, words, opts, reference_tempo=1.0):
+        if getattr(self, "active_reference", 1.) != reference_tempo:
+            if self.owned is not None:
+                self.owned.close()
+            self.owned = self.server = None
         if self.server is None:
             if self.owned is None:
+                ref = self.ref
+                if reference_tempo != 1.:
+                    ref = voice_pace.make_reference(self.ref, self.work, reference_tempo,
+                                                    bv.resolve_ffmpeg_bin())
+                    self.resources.callback(ref.unlink, missing_ok=True)
+                self.active_reference = reference_tempo
                 self.owned = self.resources.enter_context(
-                    bv.MingStage(self.ref,self.transcript,self.backend,self.threads))
+                    bv.MingStage(ref,self.transcript,self.backend,self.threads))
             self.server = self.owned.start()
         body = dict(input=words,options=dict(opts,reference_text=self.transcript),
                     language='zh',model=self.server.model_id,response_format='wav')
@@ -187,7 +200,7 @@ class Session:
         self.counts['synth']+=1
         return data
 
-    def take(self,line,n,seed):
+    def take(self,line,n,seed,*,reference_tempo=1.):
         delivery=line.get('delivery',line['text'])
         plain,targets=pron.plan(delivery,engine='baba',check_numbers=True,literal_han=True)
         canonical=bv.ming_tts.prepare_text(plain)
@@ -196,14 +209,20 @@ class Session:
         opts=dict(language='zh',seed=seed+(0,823,2719,3791)[n])
         if line.get('direction'):
             opts.update(template_name='freeform',instruct=line['direction'])
-        legacy=key(self.identity,line['text'],words,opts)
+        if line.get('lock'):
+            reference_tempo = line['lock'].get('reference_tempo', 1.)
+        if reference_tempo not in (1., .95, .90):
+            raise ValueError("未知参考语速")
+        identity = (self.identity if reference_tempo == 1. else
+                    key(self.identity, 'ref-atempo-v1', reference_tempo))
+        legacy=key(identity,line['text'],words,opts)
         if line.get('lock'):
             # Replaying an existing take never depends on today's GPU availability.
             sig=line['lock']['sig']
             if sig not in (legacy,key('cpu',legacy),key('cuda',legacy)):
                 # Pre-cue locks keep their exact PCM, without claiming new guidance.
                 words=bv.ming_tts.prepare_text(pron.plan(delivery)[0])
-                prior=key(self.identity,line['text'],words,opts)
+                prior=key(identity,line['text'],words,opts)
                 if sig not in (prior,key('cpu',prior),key('cuda',prior)):
                     raise ValueError("录音已锁定，不能自动替换或重录")
                 hits=[]
@@ -221,14 +240,14 @@ class Session:
                                  or kk.read(meta)["audio"]!=line["lock"]["audio"]):
             raise ValueError("录音已锁定，不能自动替换或重录")
         if not (meta.exists() and wav.exists() and kk.read(meta)['audio']==digest(wav)):
-            wav.write_bytes(self.generate(words,opts))
+            wav.write_bytes(self.generate(words,opts,reference_tempo))
             kk.save(meta,dict(audio=digest(wav),metrics=bv.voice_metrics.analyze(wav)))
         row=kk.read(meta)
         if line.get('lock') and (line['lock']['sig']!=sig or line['lock']['audio']!=row['audio']):
             raise ValueError('锁定录音与当前词典、文稿或参数不符，请先解锁')
         return dict(row, sig=sig, text=line['text'],spoken=words,targets=targets,
                     canonical=canonical,polyphones=hits,delivery=delivery,
-                    path=str(wav),take=n+1,seed=opts['seed'])
+                    path=str(wav),take=n+1,seed=opts['seed'],reference_tempo=reference_tempo)
 
     def process(self,r,tempo):
         path=self.work/(key('v3',self.filter,r['audio'],tempo)+'.wav')
@@ -399,7 +418,12 @@ def choose(lines, studio, out, seed=3143, limit=4):
         if not choices:
             raise ValueError(f'第 {i+1} 句回读未通过，保留候选供复听，不交付错稿')
         states=choices
-    return min(states,key=lambda pair:pair[0])[1]
+    picks = min(states,key=lambda pair:pair[0])[1]
+    if os.environ.get("VD_AUTO_PACE", "1") != "0":
+        voice_pace.refine(studio,lines,picks,groups,out,seed,limit,phone_state,bv.usable_take)
+        if getattr(studio,"counts",{}).get("pace", {}).get("attempts"):
+            kk.save(out/'candidates.json',groups)
+    return picks
 
 
 def assemble(lines,picks,out):
@@ -418,7 +442,10 @@ def assemble(lines,picks,out):
             raise ValueError(f'第 {i} 句缺少可信时间轴')
         kk.save(path.with_suffix('.json'),dict(say=say,dur=sf.info(path).duration))
         script.append(kk.script_pair(say,line['text'])+' | '+str(line['gap']))
-        locked.append(dict(line,lock={k:r[k] for k in ('sig','take','audio')}))
+        lock={k:r[k] for k in ('sig','take','audio')}
+        if r.get('reference_tempo',1.) != 1.:
+            lock['reference_tempo']=r['reference_tempo']
+        locked.append(dict(line,lock=lock))
     kk.save(out/'locked.json',locked)
     (out/'script.txt').write_text('\n'.join(script)+'\n',encoding='utf8')
     kk.original('lint_script.py',out/'script.txt')
@@ -497,7 +524,8 @@ def produce(items, wav, *, plan="auto", cache=None, threads=6, seed=3143, limit=
     report.update(out_wav=str(wav),cut=str(out),timeline=meta,pronunciation=review,
                   records={str(i):dict(text=r['text'],spoken=r['spoken'],best_seed=r['seed'],
                             best_metrics=r['metrics'],best_path=r['path'],heard=r['asr']['heard'],
-                            polyphones=r.get('polyphones',[]),phones=r.get('phones',[]))
+                            polyphones=r.get('polyphones',[]),phones=r.get('phones',[]),
+                            reference_tempo=r.get('reference_tempo',1.))
                            for i,r in enumerate(selected,1)})
     kk.save(wav.with_suffix('.direction.json'),report)
     kk.save(wav.with_suffix('.picks.json'),kk.read(out/'locked.json'))

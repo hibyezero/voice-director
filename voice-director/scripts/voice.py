@@ -224,6 +224,10 @@ def render(a):
         voice_readings.annotate(plan,track)
         tr.seal(dest,track,script,cut/"voice.wav")
     tr.write(cut/"packed.json",dict(picks=tr.sha(cut/"voice.picks.json"),pack=tr.sha(a.out/"files.json")))
+    if "pace" in report:
+        attempts=report["pace"]["attempts"]
+        chosen=[r["line"] for r in attempts if r["decision"]=="selected"]
+        print("语速试录",len(attempts),"采用句号",chosen,"明细",cut/"voice.direction.json")
     print("synth",report["synth"],"locked",sum("lock" in x for x in plan),"seconds",track["duration"],"review",track["review"])
 
 def main():

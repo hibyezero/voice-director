@@ -37,21 +37,31 @@ def normalized(text):
     return normalize_zh_text(text)
 
 
-NUM = re.compile(r'(?:负|加)?(?:百分之)?[零一二三四五六七八九十百千万亿]+(?:点[零一二三四五六七八九十百千万亿]+)*')
+NUM = re.compile(r'(?:负|加)?(?:百分之)?[零一幺二三四五六七八九十百千万亿]+(?:点[零一幺二三四五六七八九十百千万亿]+)*')
 
 
-def numbers(text):
+def comparison_text(normalized_text):
+    # Fold ASR variants only for comparison, never in the speech or transcript.
+    return normalized_text.replace("幺", "一")
+
+
+def _spoken_runs(text):
     # Avoid counting ordinary words next to an amount (e.g. 另一个套餐).
     return NUM.findall(re.sub(r"另一个|一共|一键|一起|一旦","",normalized(text)))
 
 
+def numbers(text):
+    return [comparison_text(run) for run in _spoken_runs(text)]
+
+
 def number_target(text):
-    if not re.search(r'\d', text):
+    if not re.search(r'[\d幺]', text):
         return []
-    runs = numbers(text)
+    runs = _spoken_runs(text)
     if not runs:
         return []
-    return [dict(key="数字读法",kind="numbers",listen=" / ".join(runs),expected=runs)]
+    return [dict(key="数字读法",kind="numbers",listen=" / ".join(runs),
+                 expected=[comparison_text(run) for run in runs])]
 
 
 def number_check(target,heard):

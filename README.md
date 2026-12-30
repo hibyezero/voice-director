@@ -1,17 +1,25 @@
-# 中文配音导演 · Voice Director v3.0.0
+# 中文配音导演 · Voice Director v3.1.0
 
-[正式发行版](https://github.com/hibyezero/voice-director/releases/tag/v3.0.0) · [非商用授权](LICENSE) · [参考与致谢](THIRD_PARTY_NOTICES.md)
+[正式发行版](https://github.com/hibyezero/voice-director/releases/tag/v3.1.0) · [非商用授权](LICENSE) · [参考与致谢](THIRD_PARTY_NOTICES.md)
 
 从单人录音建中文音色档案，用 Ming 配音、回听、局部纠音，并导出净音、时间轴与字幕。
 
 ## 适用环境与下载
 
 - **适用平台**　Windows x64 / Python 3.11
-- **发行包**　[voice-director-v3.0.0.zip](https://github.com/hibyezero/voice-director/releases/download/v3.0.0/voice-director-v3.0.0.zip)
+- **发行包**　[voice-director-v3.1.0.zip](https://github.com/hibyezero/voice-director/releases/download/v3.1.0/voice-director-v3.1.0.zip)
 - **仓库**　`hibyezero/voice-director`
 - **安装说明**　[下载与配置](voice-director/references/setup.md)
 
 > 外部推理引擎与模型需按安装说明另行下载配置，不包含在发行包内。
+
+## v3.1.0 新增自动语速协调
+
+有时上一句还在慢慢解释，下一句忽然一口气冲到底。新版会比较整篇和附近句子的实际语速，优先给偏快的句子再录一遍。它临时调整参考音的节奏，让 Ming 重新朗读。其他句子的录音照常保留。
+
+至少有四句能估算速度时自动启用。新录音通过回读、发音和节奏检查后才会替换。重录会增加耗时，提示词和自动检查也无法保证每个字都读准，交付前请听完整音轨。
+
+**从 v3.0.0 升级**　解压到新目录，沿用原来的 `VD_HOME`、音色档案和本期缓存。旧选遍继续锁定。想比较新旧策略，请在新工作目录试录，设 `VD_AUTO_PACE=0` 可关闭自动试录。还调整了验证码、编号等数字场景中「一」的读法。
 
 ## 本版能力
 
