@@ -1,8 +1,29 @@
-# 中文配音导演
+# 中文配音导演 · Voice Director v3.0.0
 
-[下载 voice-director-v3.zip](https://raw.githubusercontent.com/hibyezero/voice-director/main/voice-director-v3.zip) · [安装说明](voice-director/references/setup.md) · [SKILL.md](voice-director/SKILL.md)
+[正式发行版](https://github.com/hibyezero/voice-director/releases/tag/v3.0.0) · [非商用授权](LICENSE) · [参考与致谢](THIRD_PARTY_NOTICES.md)
 
-首次安装看 [工具、下载地址和安装命令](voice-director/references/setup.md)。以下在技能目录运行，使用 PowerShell。新素材始终留存原件，每次输出用新目录名。命令中的文件名只作示例。不要将用户素材或声音档案写进要转发的技能包。
+从单人录音建中文音色档案，用 Ming 配音、回听、局部纠音，并导出净音、时间轴与字幕。
+
+## 适用环境与下载
+
+- **适用平台**　Windows x64 / Python 3.11
+- **发行包**　[voice-director-v3.0.0.zip](https://github.com/hibyezero/voice-director/releases/download/v3.0.0/voice-director-v3.0.0.zip)
+- **仓库**　`hibyezero/voice-director`
+- **安装说明**　[下载与配置](voice-director/references/setup.md)
+
+> 外部推理引擎与模型需按安装说明另行下载配置，不包含在发行包内。
+
+## 本版能力
+
+- **建档试音**　从单人清晰录音提取参考片段（支持干声 `dry` 与降噪对照 `clear`），校准逐字稿后同句试音建档。
+- **24 个重点字逐处判读**　`scan` 仅查本地清单、不请求外部 AI 接口，标出高风险多音字与位置坐标。
+- **当前助手上下文复核**　由当前对话助手结合前后文逐处核对并填写读音，避免硬套默认规则。
+- **错后局部重录**　只有回听确实读错才给该处加 `+`（仅注入同音提示，显示稿保留原字）。沿用同一期缓存重跑，未改动句子保持原选遍与原始录音不变。
+- **交付导出**　输出净音（`voice.wav`）、字幕（`voice.srt`）、时间轴（`track.json`），以及 `script.txt`、`files.json` 和实际生成的复听文件。
+
+## 快速开始
+
+先按[安装说明](voice-director/references/setup.md)安装程序和模型，解压后进入含 SKILL.md 的目录。让当前 AI 助手使用 [voice-director](voice-director/SKILL.md)，或在 PowerShell 执行以下步骤。
 
 ```powershell
 $env:VD_HOME = Join-Path $PWD "voice-data"
@@ -59,3 +80,11 @@ $voice = ".\scripts\voice.py"
 ```
 
 交付 voice.wav、voice.srt、script.txt、track.json、files.json 和实际存在的复听文件。说明时长、待听句号与本次只改了哪些句子。音色档案、底片、选遍和缓存单独留存。
+
+## 授权与声明
+
+- **本项目自有部分**　采用 [PolyForm Noncommercial 1.0.0](LICENSE)，**仅限非商用**；商业使用请另行取得授权。
+- **第三方来源与许可**　见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- 请仅使用你有权处理的录音素材。
+
+Required Notice: Copyright 2026 hibyezero

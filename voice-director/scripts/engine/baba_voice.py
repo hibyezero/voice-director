@@ -57,7 +57,7 @@ def apply_v3_rnnoise_clarity(
     rnnoise_model: Path = DEFAULT_RNNOISE_MODEL,
     ascii_work_dir: Optional[Path] = None,
 ) -> np.ndarray:
-    """kaikou v3 广播级清晰净音预处理（实测 9.3/10 PASS）：
+    """kaikou v3 广播级清晰净音预处理：
     - 48kHz 前后 0.15s (7200样本) 对齐 480-sample 帧边界，彻底规避 Windows ffmpeg arnndn 尾帧崩溃与吃字；
     - 温和 RNNoise (bd.rnnn, mix=0.72) 保留自然唇齿气口，清除 6-12kHz 基准音沙沙底噪；
     - 260Hz -2.0dB 去浑浊 + 2.6kHz +2.4dB / 4.4kHz +2.0dB 咬字清晰提亮 + 8kHz 以上柔切；

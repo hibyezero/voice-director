@@ -3,7 +3,11 @@ name: voice-director
 description: 从单人录音建立中文音色档案，逐处判断多音字，使用 Ming 配音、回听、局部纠音并导出 WAV、时间轴和 SRT。适用于首次克隆、已有档案配音和局部改稿。
 ---
 
-# 中文配音导演
+# 中文配音导演 · Voice Director v3.0.0
+
+**非商用授权** · 本项目自有部分采用 [PolyForm Noncommercial 1.0.0](LICENSE)。商业使用请另行取得授权。第三方项目各自的许可与来源见[参考与致谢](THIRD_PARTY_NOTICES.md)。请使用有权处理的录音。
+
+Required Notice: Copyright 2026 hibyezero
 
 首次安装看 [工具、下载地址和安装命令](references/setup.md)。以下在技能目录运行，使用 PowerShell。新素材始终留存原件，每次输出用新目录名。命令中的文件名只作示例。不要将用户素材或声音档案写进要转发的技能包。
 
